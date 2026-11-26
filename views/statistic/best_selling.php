@@ -17,7 +17,7 @@
 <div style="background:#fff;border-radius:14px;box-shadow:0 2px 14px rgba(0,0,0,.07);overflow:hidden;margin-bottom:16px;">
   <div style="padding:12px 20px;background:linear-gradient(135deg,#172554,#1d4ed8);display:flex;align-items:center;gap:8px;">
     <i class="fas fa-filter" style="color:#fff;font-size:13px;"></i>
-    <span style="font-size:13px;font-weight:700;color:#fff;">Chọn khoảng thời gian</span>
+    <span style="font-size:13px;font-weight:700;color:#fff;">Chọn khoảng thời gian (mặc định 8 tháng gần nhất)</span>
   </div>
   <div style="padding:16px 20px;">
     <form method="GET" action="" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
@@ -36,6 +36,30 @@
       </button>
     </form>
   </div>
+</div>
+
+<?php if (!empty($error)): ?>
+<div role="alert" style="padding:12px 16px;margin-bottom:14px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;color:#b91c1c;font-size:13px;font-weight:600;">
+  <i class="fas fa-exclamation-circle"></i> <?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?>
+</div>
+<?php endif; ?>
+
+<?php
+$medicineLabels = array_map(function($medicine) { return $medicine['tenThuoc']; }, $medicines ?? []);
+$medicineQuantities = array_map(function($medicine) { return (int)$medicine['soLuongBan']; }, $medicines ?? []);
+$chartJsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
+?>
+
+<!-- Chart -->
+<div style="background:#fff;border-radius:14px;box-shadow:0 2px 14px rgba(0,0,0,.07);overflow:hidden;margin-bottom:16px;">
+  <div style="padding:12px 20px;background:linear-gradient(135deg,#172554,#1d4ed8);">
+    <span style="font-size:13px;font-weight:700;color:#fff;"><i class="fas fa-chart-bar"></i> Biểu đồ Top 10 thuốc bán chạy</span>
+  </div>
+  <?php if (empty($medicines)): ?>
+    <div style="padding:32px;text-align:center;color:#94a3b8;font-size:13px;">Không có dữ liệu để vẽ biểu đồ.</div>
+  <?php else: ?>
+    <div style="height:300px;padding:16px;"><canvas id="bestSellingChart"></canvas></div>
+  <?php endif; ?>
 </div>
 
 <!-- Table -->
@@ -76,9 +100,9 @@
               <span style="font-size:13px;color:#64748b;"><?php echo $i+1; ?></span>
             <?php endif; ?>
           </td>
-          <td style="padding:10px 16px;font-size:13px;color:#64748b;"><?php echo $m['maThuoc']; ?></td>
-          <td style="padding:10px 16px;font-size:13px;font-weight:600;color:#374151;"><?php echo htmlspecialchars($m['tenThuoc']); ?></td>
-          <td style="padding:10px 16px;font-size:13px;color:#374151;"><?php echo htmlspecialchars($m['donViTinh']); ?></td>
+          <td style="padding:10px 16px;font-size:13px;color:#64748b;"><?php echo htmlspecialchars($m['maThuoc'], ENT_QUOTES, 'UTF-8'); ?></td>
+          <td style="padding:10px 16px;font-size:13px;font-weight:600;color:#374151;"><?php echo htmlspecialchars($m['tenThuoc'], ENT_QUOTES, 'UTF-8'); ?></td>
+          <td style="padding:10px 16px;font-size:13px;color:#374151;"><?php echo htmlspecialchars($m['donViTinh'], ENT_QUOTES, 'UTF-8'); ?></td>
           <td style="padding:10px 16px;font-size:13px;font-weight:700;color:#1d4ed8;text-align:right;"><?php echo number_format($m['soLuongBan']); ?></td>
           <td style="padding:10px 16px;font-size:13px;font-weight:700;color:#15803d;text-align:right;white-space:nowrap;"><?php echo number_format($m['doanhThu'],0,',','.'); ?>đ</td>
         </tr>
@@ -88,5 +112,29 @@
     <?php endif; ?>
   </div>
 </div>
+
+<?php if (!empty($medicines)): ?>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+new Chart(document.getElementById('bestSellingChart'), {
+  type: 'bar',
+  data: {
+    labels: <?php echo json_encode($medicineLabels, $chartJsonFlags); ?>,
+    datasets: [{
+      label: 'Số lượng bán',
+      data: <?php echo json_encode($medicineQuantities, $chartJsonFlags); ?>,
+      backgroundColor: ['#fc6e6e','#fb8d51','#fac65e','#faeb60','#9cfd93','#7df6d8','#7bd7fe','#4a8ef5','#cc8afb','#fc9cc4'],
+      borderRadius: 6
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: { x: { beginAtZero: true }, y: { grid: { display: false } } }
+  }
+});
+</script>
+<?php endif; ?>
 
 </div>

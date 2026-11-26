@@ -23,13 +23,13 @@
             justify-content: center;
             align-items: center;
             min-height: 100vh;
-            height: 100vh;
             background: linear-gradient(135deg, #0f4c75 0%, #1b6ca8 50%, #0ea5e9 100%);
             background-size: cover;
             background-position: center center;
             background-repeat: no-repeat;
             position: relative;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
             padding: 20px;
         }
 
@@ -48,9 +48,7 @@
             content: '';
             position: absolute;
             inset: 0;
-            background:
-                radial-gradient(ellipse at 50% 45%, rgba(14, 116, 144, .12) 0%, transparent 55%),
-                linear-gradient(135deg, rgba(4, 20, 54, .76) 0%, rgba(8, 45, 91, .62) 48%, rgba(3, 19, 48, .78) 100%);
+            background: linear-gradient(135deg, rgba(5,30,80,.6) 0%, rgba(10,60,120,.45) 60%, rgba(2,20,60,.55) 100%);
             z-index: 1;
         }
 
@@ -59,30 +57,30 @@
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
             border: 1px solid rgba(255,255,255,.2);
-            padding: 28px 28px 24px;
-            border-radius: 20px;
+            padding: 38px 40px 34px;
+            border-radius: 24px;
             box-shadow: 0 8px 32px rgba(0,0,0,.15);
             width: 100%;
-            max-width: 380px;
+            max-width: 480px;
             position: relative;
             z-index: 10;
         }
 
         .login-logo {
             text-align: center;
-            margin-bottom: 16px;
+            margin-bottom: 30px;
         }
 
         .logo {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            margin-bottom: 8px;
-            font-size: 26px;
+            margin-bottom: 6px;
+            font-size: 28px;
             font-weight: 800;
             color: #fff;
             text-decoration: none;
-            letter-spacing: 1.5px;
+            letter-spacing: 2px;
             text-shadow: 0 2px 12px rgba(0,0,0,.3);
         }
 
@@ -107,7 +105,7 @@
             height: 3px;
             background: linear-gradient(90deg, #38bdf8, #7dd3fc);
             border-radius: 2px;
-            margin: 14px auto 0;
+            margin: 14px auto 18px;
         }
 
         .hint {
@@ -131,15 +129,14 @@
         }
 
         .mb-3 {
-            margin-bottom: 12px;
+            margin-bottom: 15px;
         }
 
         .form-label {
             font-weight: 600;
             color: rgba(255,255,255,.95);
             font-size: 13px;
-            margin-bottom: 8px;
-            padding-top: 4px;
+            margin-bottom: 7px;
             display: block;
             letter-spacing: .3px;
         }
@@ -150,10 +147,10 @@
 
         .form-control {
             width: 100%;
-            padding: 11px 14px 11px 42px;
+            padding: 13px 16px 13px 46px;
             border: 1.5px solid rgba(255,255,255,.35);
-            border-radius: 10px;
-            font-size: 13px;
+            border-radius: 11px;
+            font-size: 14px;
             transition: all .25s ease;
             background: rgba(255,255,255,.85);
             color: #1e293b;
@@ -220,9 +217,9 @@
             background: linear-gradient(135deg, #0ea5e9, #2563eb);
             color: #fff;
             border: none;
-            padding: 12px 20px;
-            border-radius: 10px;
-            font-size: 14px;
+            padding: 14px 24px;
+            border-radius: 11px;
+            font-size: 15px;
             font-weight: 700;
             cursor: pointer;
             transition: all .25s ease;
@@ -230,7 +227,7 @@
             align-items: center;
             justify-content: center;
             gap: 8px;
-            margin: 16px auto 0;
+            margin: 22px auto 0;
             width: 100%;
             letter-spacing: .4px;
             box-shadow: 0 6px 20px rgba(14,165,233,.4);
@@ -325,10 +322,10 @@
             </div>
 
             <?php if(isset($error)): ?>
-                <div class="alert alert-error"><i class="fas fa-exclamation-triangle"></i> <?php echo $error; ?></div>
+                <div class="alert alert-error" role="alert"><i class="fas fa-exclamation-triangle"></i> <?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></div>
             <?php endif; ?>
             <?php if(isset($success)): ?>
-                <div class="alert alert-success"><i class="fas fa-check-circle"></i> <?php echo $success; ?></div>
+                <div class="alert alert-success" role="status"><i class="fas fa-check-circle"></i> <?php echo htmlspecialchars($success, ENT_QUOTES, 'UTF-8'); ?></div>
             <?php endif; ?>
 
             <div class="hint">
@@ -338,40 +335,40 @@
 
             <form method="POST" action="<?php echo BASE_URL; ?>auth/forgotPassword" id="forgotPasswordForm">
                 <div class="mb-3">
-                    <label class="form-label">Tên đăng nhập</label>
+                    <label class="form-label" for="username">Tên đăng nhập</label>
                     <div class="input-wrapper">
                         <i class="fas fa-user input-icon"></i>
-                        <input type="text" class="form-control" name="username" required placeholder="Nhập tên đăng nhập">
+                        <input type="text" class="form-control" id="username" name="username" required autocomplete="username" value="<?php echo htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" placeholder="Nhập tên đăng nhập">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Số điện thoại</label>
+                    <label class="form-label" for="soDienThoai">Số điện thoại</label>
                     <div class="input-wrapper">
                         <i class="fas fa-phone input-icon"></i>
-                        <input type="text" class="form-control" name="soDienThoai" required placeholder="Số điện thoại đã đăng ký">
+                        <input type="tel" class="form-control" id="soDienThoai" name="soDienThoai" required autocomplete="tel" value="<?php echo htmlspecialchars($_POST['soDienThoai'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" placeholder="Số điện thoại đã đăng ký">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Mật khẩu mới</label>
+                    <label class="form-label" for="new_password">Mật khẩu mới</label>
                     <div class="input-wrapper">
                         <i class="fas fa-key input-icon"></i>
-                        <input type="password" class="form-control" name="new_password" id="new_password" required minlength="6" placeholder="Nhập mật khẩu mới">
+                        <input type="password" class="form-control" name="new_password" id="new_password" required minlength="6" autocomplete="new-password" placeholder="Nhập mật khẩu mới">
                         <i class="fas fa-eye toggle-password" data-target="new_password"></i>
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Nhập lại mật khẩu mới</label>
+                    <label class="form-label" for="confirm_password">Nhập lại mật khẩu mới</label>
                     <div class="input-wrapper">
                         <i class="fas fa-check input-icon"></i>
-                        <input type="password" class="form-control" name="confirm_password" id="confirm_password" required minlength="6" placeholder="Nhập lại mật khẩu mới">
+                        <input type="password" class="form-control" name="confirm_password" id="confirm_password" required minlength="6" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới">
                         <i class="fas fa-eye toggle-password" data-target="confirm_password"></i>
                     </div>
                 </div>
 
-                <button type="submit" class="login-btn">
+                <button type="submit" class="login-btn" id="resetPasswordBtn">
                     <i class="fas fa-redo"></i>
                     Đặt lại mật khẩu
                 </button>
@@ -402,6 +399,32 @@
                         this.classList.replace('fa-eye-slash', 'fa-eye');
                     }
                 });
+            });
+
+            var form = document.getElementById('forgotPasswordForm');
+            var newPassword = document.getElementById('new_password');
+            var confirmPassword = document.getElementById('confirm_password');
+            var submitButton = document.getElementById('resetPasswordBtn');
+
+            function validatePasswordMatch() {
+                confirmPassword.setCustomValidity(
+                    confirmPassword.value && confirmPassword.value !== newPassword.value
+                        ? 'Mật khẩu xác nhận không trùng khớp'
+                        : ''
+                );
+            }
+
+            newPassword.addEventListener('input', validatePasswordMatch);
+            confirmPassword.addEventListener('input', validatePasswordMatch);
+            form.addEventListener('submit', function(event) {
+                validatePasswordMatch();
+                if (!form.checkValidity()) {
+                    event.preventDefault();
+                    form.reportValidity();
+                    return;
+                }
+                submitButton.disabled = true;
+                submitButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xử lý...';
             });
         });
     </script>

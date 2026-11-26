@@ -10,30 +10,34 @@ class AuthController extends Controller {
 
     public function login() {
         Session::init();
-
         if (Session::get('logged_in')) {
             $target = Session::get('role') === 'QuanLy' ? 'home/admin' : 'home/employee';
             redirect($target);
+            exit();
         }
 
-        if($_SERVER['REQUEST_METHOD'] == 'POST') {
+        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $username = trim($_POST['username'] ?? '');
             $password = trim($_POST['password'] ?? '');
-            
-            if(empty($username)) {
+
+            $hasError = false;
+
+            if (empty($username)) {
                 $data['username_error'] = 'Vui lòng không bỏ trống thông tin này';
+                $hasError = true;
             }
-            if(empty($password)) {
+            if (empty($password)) {
                 $data['password_error'] = 'Vui lòng không bỏ trống thông tin này';
+                $hasError = true;
             }
 
-            if (empty($data['username_error']) && empty($data['password_error'])) {
+            if (!$hasError) {
                 try {
                     $userModel = $this->model('UserModel');
                     $user = $userModel->login($username, $password);
 
-                    if($user) {
-                        if($user['trangThai'] !== 'HoatDong') {
+                    if ($user) {
+                        if ($user['trangThai'] !== 'HoatDong') {
                             $data['error'] = 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Quản lý';
                         } else {
                             Session::set('logged_in', true);
@@ -44,8 +48,9 @@ class AuthController extends Controller {
                             Session::set('nhan_vien_name', $user['hoTen']);
                             Session::set('login_success', 'Đăng nhập thành công');
 
-                            $target = $user['vaiTro'] == 'QuanLy' ? 'home/admin' : 'home/employee';
+                            $target = $user['vaiTro'] === 'QuanLy' ? 'home/admin' : 'home/employee';
                             redirect($target);
+                            exit();
                         }
                     } else {
                         $data['error'] = 'Tên đăng nhập hoặc mật khẩu không chính xác';
@@ -61,25 +66,30 @@ class AuthController extends Controller {
     public function logout() {
         Session::destroy();
         redirect('auth/login');
+        exit();
     }
 
     public function changePassword() {
         $this->checkLogin();
-        
-        if($_SERVER['REQUEST_METHOD'] == 'POST') {
+
+        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $oldPass = $_POST['old_password'] ?? '';
             $newPass = $_POST['new_password'] ?? '';
             $confirmPass = $_POST['confirm_password'] ?? '';
-            
-            if($newPass != $confirmPass) {
-                $data['error'] = 'Mật khẩu mới không khớp';
+
+            if ($newPass !== $confirmPass) {
+                $data['error'] = 'Mật khẩu xác nhận không trùng khớp';
             } else {
                 try {
                     $userModel = $this->model('UserModel');
-                    if($userModel->changePassword(Session::get('user_id'), $oldPass, $newPass)) {
-                        Session::destroy();
+                    if ($userModel->changePassword(Session::get('user_id'), $oldPass, $newPass)) {
+                        Session::set('logged_in', false);
+                        Session::set('user_id', null);
+                        Session::set('role', null);
+                        Session::set('username', null);
                         Session::set('success', 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.');
                         redirect('auth/login');
+                        exit();
                     } else {
                         $data['error'] = 'Mật khẩu hiện tại không chính xác';
                     }
@@ -93,10 +103,10 @@ class AuthController extends Controller {
 
     public function updateProfile() {
         $this->checkLogin();
-        
-        if($_SERVER['REQUEST_METHOD'] == 'POST') {
+
+        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $userModel = $this->model('UserModel');
-            
+
             $profileData = [
                 'hoTen'       => $_POST['hoTen'] ?? '',
                 'email'       => $_POST['email'] ?? '',
@@ -105,11 +115,11 @@ class AuthController extends Controller {
                 'ngaySinh'    => !empty($_POST['ngaySinh']) ? $_POST['ngaySinh'] : null,
                 'gioiTinh'    => $_POST['gioiTinh'] ?? 'Nam'
             ];
-            
-            if(empty($profileData['hoTen'])) {
+
+            if (empty($profileData['hoTen'])) {
                 $error = 'Vui lòng nhập họ tên';
             } else {
-                if($userModel->updateProfile(Session::get('user_id'), $profileData)) {
+                if ($userModel->updateProfile(Session::get('user_id'), $profileData)) {
                     Session::set('nhan_vien_name', $profileData['hoTen']);
                     $success = 'Cập nhật thông tin thành công';
                 } else {
@@ -117,7 +127,7 @@ class AuthController extends Controller {
                 }
             }
         }
-        
+
         $userModel = $this->model('UserModel');
         $data['user'] = $userModel->getProfile(Session::get('user_id'));
         if (isset($success)) $data['success'] = $success;
@@ -126,11 +136,12 @@ class AuthController extends Controller {
     }
 
     public function forgotPassword() {
+        $data = [];
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $username    = trim($_POST['username'] ?? '');
-            $soDienThoai = trim($_POST['soDienThoai'] ?? '');
-            $newPassword = trim($_POST['new_password'] ?? '');
-            $confirmPassword = trim($_POST['confirm_password'] ?? '');
+            $username        = trim($_POST['username'] ?? '');
+            $soDienThoai     = trim($_POST['soDienThoai'] ?? '');
+            $newPassword     = $_POST['new_password'] ?? '';
+            $confirmPassword = $_POST['confirm_password'] ?? '';
 
             if (empty($username)) {
                 $data['error'] = 'Vui lòng nhập tên đăng nhập';
@@ -140,6 +151,8 @@ class AuthController extends Controller {
                 $data['error'] = 'Vui lòng nhập mật khẩu mới';
             } elseif (strlen($newPassword) < 6) {
                 $data['error'] = 'Mật khẩu mới phải có ít nhất 6 ký tự';
+            } elseif ($confirmPassword === '') {
+                $data['error'] = 'Vui lòng xác nhận mật khẩu mới';
             } elseif ($newPassword !== $confirmPassword) {
                 $data['error'] = 'Mật khẩu xác nhận không trùng khớp';
             } else {
@@ -155,12 +168,12 @@ class AuthController extends Controller {
                 }
             }
         }
-        $this->viewLogin('auth/forgot_password', $data ?? []);
+        $this->viewLogin('auth/forgot_password', $data);
     }
 
     public function profile() {
         $this->checkLogin();
-        
+
         $userModel = $this->model('UserModel');
         $data['user'] = $userModel->getProfile(Session::get('user_id'));
         $this->view('auth/profile', $data);
