@@ -169,8 +169,10 @@
       </div>
       <!-- Tiền mặt -->
       <div id="cashSection">
-        <label style="font-size:12px;font-weight:700;color:#374151;display:block;margin-bottom:6px;"><i class="fas fa-money-bill-wave" style="color:#15803d;margin-right:4px;"></i>Tiền khách đưa</label>
-        <input type="number" id="cashGiven" placeholder="Nhập số tiền khách đưa..."
+        <label style="font-size:12px;font-weight:700;color:#374151;display:block;margin-bottom:6px;">
+          <i class="fas fa-money-bill-wave" style="color:#15803d;margin-right:4px;"></i>Tiền khách đưa (tùy chọn)
+        </label>
+        <input type="number" id="cashGiven" placeholder="Bỏ trống nếu khách đưa đủ..."
           style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:14px;font-weight:600;outline:none;box-sizing:border-box;"
           oninput="calcChange()" onfocus="this.style.borderColor='#2563eb'" onblur="this.style.borderColor='#e2e8f0'">
         <div id="quickCash" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
@@ -270,6 +272,28 @@
       <div style="display:flex;gap:8px;justify-content:center;">
         <button onclick="printInvoice()" style="padding:9px 24px;border-radius:8px;border:none;background:linear-gradient(135deg,#1e40af,#2563eb);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(37,99,235,.25);"><i class="fas fa-print"></i> In hóa đơn</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CẢNH BÁO POPUP -->
+<div id="alertPopupModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.7);backdrop-filter:blur(3px);z-index:10500;align-items:center;justify-content:center;padding:20px;">
+  <div style="background:#fff;border-radius:16px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.32);text-align:center;">
+    <div style="padding:14px 20px;background:linear-gradient(135deg,#dc2626,#ef4444);display:flex;align-items:center;justify-content:space-between;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <i class="fas fa-exclamation-triangle" style="color:#fff;font-size:15px;"></i>
+        <span id="alertPopupTitle" style="font-size:14px;font-weight:700;color:#fff;">Thông báo</span>
+      </div>
+      <button onclick="closeAlertPopup()" style="background:rgba(255,255,255,.2);border:none;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:14px;">✕</button>
+    </div>
+    <div style="padding:24px 22px 20px;">
+      <div style="width:56px;height:56px;background:#fef2f2;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;">
+        <i class="fas fa-exclamation-circle" style="font-size:28px;color:#dc2626;"></i>
+      </div>
+      <div id="alertPopupMessage" style="font-size:14px;font-weight:600;color:#1e293b;line-height:1.5;margin-bottom:20px;"></div>
+      <button onclick="closeAlertPopup()" style="width:100%;padding:10px 20px;border-radius:9px;border:none;background:linear-gradient(135deg,#1e40af,#2563eb);color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(37,99,235,.25);">
+        Đã hiểu
+      </button>
     </div>
   </div>
 </div>
@@ -483,10 +507,10 @@ function changeQty(i,delta){
     cart[i].soLuong+=delta;
     if(cart[i].soLuong<=0){ cart.splice(i,1); }
     else { 
-        if(cart[i].soLuong>cart[i].soLuongTon){ 
-            cart[i].soLuong=cart[i].soLuongTon; 
-            alert('Số lượng tồn kho không đủ. Vui lòng chọn lại'); 
-        } 
+        if (cart[i].soLuong > cart[i].soLuongTon) {
+          cart[i].soLuong = cart[i].soLuongTon;
+          openAlertPopup('Số lượng tồn kho không đủ. Vui lòng chọn lại', 'Cảnh báo tồn kho');
+        }
         cart[i].thanhTien=cart[i].soLuong*cart[i].donGia; 
     }
     renderCart();
@@ -668,32 +692,46 @@ function saveNewCustomer(){
 
 /* ---- CHECKOUT ---- */
 function doCheckout(){
-    if(cart.length===0){ alert('Giỏ hàng trống'); return; }
-    var method=document.getElementById('paymentMethod').value;
-    if(method==='TienMat'){
-        var total=cart.reduce(function(s,i){ return s+i.thanhTien; },0);
-        var disc=parseFloat(document.getElementById('discountInput').value)||0;
-        var final=total-disc;
-        var given=parseFloat(document.getElementById('cashGiven').value)||0;
-        if(given<final){ alert('Tiền khách đưa chưa đủ'); return; }
+    if(cart.length===0){ openAlertPopup('Giỏ hàng trống', 'Thông báo'); return; }
+    var method = document.getElementById('paymentMethod').value;
+    var total  = cart.reduce(function(s,i){ return s+i.thanhTien; },0);
+    var disc   = parseFloat(document.getElementById('discountInput').value)||0;
+    if(disc > total) disc = total;
+    var final  = total - disc;
+
+    var rawCash = document.getElementById('cashGiven').value.trim();
+    var given   = rawCash !== '' ? parseFloat(rawCash) : final; // Nếu bỏ trống thì mặc định bằng đúng số tiền cần thanh toán
+
+    if(method === 'TienMat' && rawCash !== '' && given < final){
+        openAlertPopup('Tiền khách đưa chưa đủ', 'Cảnh báo thanh toán');
+        return;
     }
-    var btn=document.getElementById('confirmPayBtn');
-    btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Đang xử lý...';
-    var total=cart.reduce(function(s,i){ return s+i.thanhTien; },0);
-    var disc=parseFloat(document.getElementById('discountInput').value)||0;
+
+    var btn = document.getElementById('confirmPayBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xử lý...';
+
     $.post('<?php echo BASE_URL; ?>sale/create',{
-        cart:JSON.stringify(cart), maKhachHang:selectedCustomer?selectedCustomer.maKhachHang:'',
-        tongTien:total-disc, tienGiam:disc, phuongThucThanhToan:method
+        cart: JSON.stringify(cart),
+        maKhachHang: selectedCustomer ? selectedCustomer.maKhachHang : '',
+        tongTien: final,
+        tienGiam: disc,
+        phuongThucThanhToan: method
     },function(res){
-        btn.disabled=false; btn.innerHTML='<i class="fas fa-check-circle"></i> Xác nhận thanh toán';
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-check-circle"></i> Xác nhận thanh toán';
         if(res.success){
-            lastInvoiceId=res.invoice_id; closePayModal();
-            var given=parseFloat(document.getElementById('cashGiven').value)||0;
-            var change=given-(total-disc);
-            document.getElementById('successMsg').textContent='Hóa đơn #'+res.invoice_id+' — Tổng: '+fmt(total-disc);
-            document.getElementById('successChange').innerHTML=method==='TienMat'&&change>0?'<span style="color:#15803d;font-weight:700;">Tiền thối: '+fmt(change)+'</span>':'';
-            document.getElementById('successModal').style.display='flex';
-        } else { alert('Lỗi: '+(res.message||'Không thể tạo hóa đơn')); }
+            lastInvoiceId = res.invoice_id;
+            closePayModal();
+            var change = given - final;
+            document.getElementById('successMsg').textContent = 'Hóa đơn #' + res.invoice_id + ' — Tổng: ' + fmt(final);
+            document.getElementById('successChange').innerHTML = (method === 'TienMat' && rawCash !== '' && change > 0)
+                ? '<span style="color:#15803d;font-weight:700;">Tiền thối: ' + fmt(change) + '</span>'
+                : '';
+            document.getElementById('successModal').style.display = 'flex';
+        } else {
+            openAlertPopup(res.message || 'Không thể tạo hóa đơn', 'Lỗi');
+        }
     },'json');
 }
 
@@ -702,6 +740,7 @@ function printInvoice(){ if(lastInvoiceId) window.open('<?php echo BASE_URL; ?>s
 function closeSuccessModal(){
     cart=[]; selectedCustomer=null; lastInvoiceId=null;
     document.getElementById('successModal').style.display='none';
+    resetSaleSession();
     document.getElementById('customerInfo').innerHTML='';
     document.getElementById('customerPhone').value='';
     renderCart(); 
@@ -709,4 +748,59 @@ function closeSuccessModal(){
 
 document.getElementById('successModal').addEventListener('click',function(e){ if(e.target===this) closeSuccessModal(); });
 function fmt(n){ return new Intl.NumberFormat('vi-VN').format(n)+'đ'; }
+function openAlertPopup(message, title = 'Thông báo') {
+    document.getElementById('alertPopupTitle').textContent = title;
+    document.getElementById('alertPopupMessage').textContent = message;
+    document.getElementById('alertPopupModal').style.display = 'flex';
+}
+
+function closeAlertPopup() {
+    document.getElementById('alertPopupModal').style.display = 'none';
+}
+
+document.getElementById('alertPopupModal').addEventListener('click', function(e) {
+    if (e.target === this) closeAlertPopup();
+});
+
+function resetSaleSession() {
+    clearInterval(paymentInterval);
+    paymentInterval = null;
+    currentOrderCode = "";
+    cart = [];
+    selectedCustomer = null;
+    lastInvoiceId = null;
+
+    const searchInput = document.getElementById('searchInput');
+    const searchResults = document.getElementById('searchResults');
+    const customerPhone = document.getElementById('customerPhone');
+    const customerInfo = document.getElementById('customerInfo');
+    const discountInput = document.getElementById('discountInput');
+    const paymentMethod = document.getElementById('paymentMethod');
+    const cashGiven = document.getElementById('cashGiven');
+    const quickCash = document.getElementById('quickCash');
+    const changeRow = document.getElementById('changeRow');
+    const vietqrImage = document.getElementById('vietqrImage');
+    const confirmPayBtn = document.getElementById('confirmPayBtn');
+
+    if (searchInput) searchInput.value = '';
+    if (searchResults) {
+        searchResults.innerHTML = '<div style="padding:18px;text-align:center;color:#94a3b8;font-size:13px;">Nhập tên thuốc để tìm kiếm</div>';
+    }
+    if (customerPhone) customerPhone.value = '';
+    if (customerInfo) customerInfo.innerHTML = '';
+    if (discountInput) discountInput.value = '0';
+    if (paymentMethod) paymentMethod.value = 'TienMat';
+    if (cashGiven) cashGiven.value = '';
+    if (quickCash) quickCash.innerHTML = '';
+    if (changeRow) changeRow.style.display = 'none';
+    if (vietqrImage) vietqrImage.src = '';
+    if (confirmPayBtn) {
+        confirmPayBtn.disabled = false;
+        confirmPayBtn.style.background = 'linear-gradient(135deg,#15803d,#16a34a)';
+        confirmPayBtn.innerHTML = '<i class="fas fa-check-circle"></i> Xác nhận thanh toán';
+    }
+
+    renderCart();
+    updatePayCalc();
+}
 </script>
