@@ -432,6 +432,155 @@
     background: rgba(254, 226, 226, 0.85);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,.2);
+    padding: 48px 40px 40px;
+    border-radius: 24px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.15);
+    width: 100%;
+    max-width: 480px;
+    position: relative;
+    z-index: 10;
+}
+
+.login-logo {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+    font-size: 28px;
+    font-weight: 800;
+    color: #fff;
+    text-decoration: none;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 12px rgba(0,0,0,.3);
+}
+
+.logo i {
+    font-size: 34px;
+    margin-right: 12px;
+    color: #7dd3fc;
+    filter: drop-shadow(0 2px 8px rgba(125,211,252,.5));
+}
+
+.logo-tagline {
+    font-size: 12px;
+    color: rgba(255,255,255,.75);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: 4px;
+    font-weight: 500;
+}
+
+.logo-divider {
+    width: 48px;
+    height: 3px;
+    background: linear-gradient(90deg, #38bdf8, #7dd3fc);
+    border-radius: 2px;
+    margin: 14px auto 0;
+}
+
+.form-label {
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(239, 68, 68, 0.15);
+}
+
+.alert-danger i {
+    font-size: 18px;
+    color: #ef4444;
+}
+
+.form-control {
+    width: 100%;
+    padding: 13px 16px 13px 46px;
+    border: 1.5px solid rgba(255,255,255,.35);
+    border-radius: 11px;
+    font-size: 14px;
+    transition: all .25s ease;
+    background: rgba(255,255,255,.85);
+    color: #1e293b;
+    font-family: 'Inter', sans-serif;
+    box-sizing: border-box;
+}
+
+.form-control:focus {
+    outline: none;
+    border-color: #38bdf8;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(56,189,248,.2);
+}
+
+.input-icon {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 15px;
+    z-index: 5;
+}
+
+.toggle-password {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 15px;
+    transition: color .2s;
+    z-index: 5;
+}
+
+.toggle-password:hover { color: #38bdf8; }
+
+.login-btn {
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    color: #fff;
+    border: none;
+    padding: 14px 24px;
+    border-radius: 11px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all .25s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 22px auto 0;
+    width: 100%;
+    letter-spacing: .4px;
+    box-shadow: 0 6px 20px rgba(14,165,233,.4);
+    font-family: 'Inter', sans-serif;
+}
+
+    .pill {
+        position: absolute;
+        border-radius: 50%;
+        background: rgba(14,165,233,.15);
+        backdrop-filter: blur(5px);
+    }
+
+
+    .pill-1 { width:80px;height:80px;top:10%;left:10%;animation:float 6s ease-in-out infinite; }
+    .pill-2 { width:60px;height:60px;top:20%;right:15%;animation:float 8s ease-in-out infinite reverse; }
+    .pill-3 { width:100px;height:100px;bottom:20%;left:5%;animation:float 7s ease-in-out infinite; }
+    .pill-4 { width:70px;height:70px;bottom:10%;right:10%;animation:float 9s ease-in-out infinite reverse; }
+
+    @keyframes float {
+        0%,100% { transform:translateY(0) rotate(0deg); }
+        50% { transform:translateY(-20px) rotate(180deg); }
+    }
+
+.alert-danger, .server-alert {
+    background: rgba(254, 226, 226, 0.85);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border: 1px solid rgba(248, 113, 113, 0.3);
     border-left: 4px solid #ef4444;
     color: #991b1b;
@@ -462,28 +611,13 @@
     text-shadow: 0 1px 2px rgba(0,0,0,0.3);
 }
 
-
-    .pill {
-        position: absolute;
-        border-radius: 50%;
-        background: rgba(14,165,233,.15);
-        backdrop-filter: blur(5px);
-    }
-
-
-    .pill-1 { width:80px;height:80px;top:10%;left:10%;animation:float 6s ease-in-out infinite; }
-    .pill-2 { width:60px;height:60px;top:20%;right:15%;animation:float 8s ease-in-out infinite reverse; }
-    .pill-3 { width:100px;height:100px;bottom:20%;left:5%;animation:float 7s ease-in-out infinite; }
-    .pill-4 { width:70px;height:70px;bottom:10%;right:10%;animation:float 9s ease-in-out infinite reverse; }
-
-    @keyframes float {
-        0%,100% { transform:translateY(0) rotate(0deg); }
-        50% { transform:translateY(-20px) rotate(180deg); }
-    }
-
-    @media (max-width:480px) {
-        .login-box { padding:30px 20px; }
-    }
+.background-decoration {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 2;
+}
 
 </style>
 
