@@ -1,87 +1,46 @@
 <?php
-class ForecastController extends Controller
-{
+require_once 'models/ForecastModel.php';
 
-    public function __construct()
-    {
+class ForecastController extends Controller {
+
+    public function index() {
         $this->checkLogin();
+        $this->checkRole('QuanLy');
+
+        $forecastModel = $this->model('ForecastModel');
+
+        $data['leadTime']     = 3;   // Thời gian giao hàng dự kiến (3 ngày)
+        $data['safetyStock']  = 5;   // Tồn kho an toàn (5 sản phẩm)
+        $data['forecastDays'] = 14;  // Dự báo chu kỳ 14 ngày
+
+        $data['suggestions'] = $forecastModel->getInventoryForecastList(
+            $data['leadTime'], 
+            $data['safetyStock'], 
+            $data['forecastDays']
+        );
+
+        $this->view('forecast/index', $data);
     }
 
-    // Hàm xử lý thuật toán (Dùng chung)
-    private function calculateSuggestions($model)
-    {
-        $LEAD_TIME = 3;
-        $SAFETY_STOCK = 20;
-        $DAYS_TO_ANALYZE = 30;
+    public function autoCreate() {
+        $this->checkLogin();
+        $this->checkRole('QuanLy');
 
-        $rawData = $model->getInventoryForecastData($DAYS_TO_ANALYZE);
-        $suggestions = [];
+        $forecastModel = $this->model('ForecastModel');
+        
+        // Lấy lại danh sách đề xuất từ mô hình AI
+        $suggestions = $forecastModel->getInventoryForecastList(3, 5, 14);
+        $maNhanVien  = Session::get('nhan_vien_id');
 
-        foreach ($rawData as $item) {
-            if ($item['tongBan30Ngay'] == 0) continue;
+        $maPhieuCode = $forecastModel->createPurchaseProposal($maNhanVien, $suggestions);
 
-            $averageDailySales = $item['tongBan30Ngay'] / $DAYS_TO_ANALYZE;
-            $ROP = ceil(($averageDailySales * $LEAD_TIME) + $SAFETY_STOCK);
-
-            if ($item['soLuongTon'] <= $ROP) {
-                $soLuongCanNhap = ceil(($averageDailySales * 14) + $SAFETY_STOCK - $item['soLuongTon']);
-                if ($soLuongCanNhap <= 0) $soLuongCanNhap = $SAFETY_STOCK;
-
-                $suggestions[] = [
-                    'maThuoc' => $item['maThuoc'],
-                    'tenThuoc' => $item['tenThuoc'],
-                    'tonKhoHienTai' => $item['soLuongTon'],
-                    'tocDoBan' => round($averageDailySales, 2),
-                    'diemROP' => $ROP,
-                    'soLuongDeXuatNhap' => $soLuongCanNhap,
-                    'giaNhap' => $item['giaNhap'] // Truyền thêm giá nhập để lưu CSDL
-                ];
-            }
-        }
-        return $suggestions;
-    }
-
-    // Hiển thị giao diện
-    public function index()
-    {
-        $model = $this->model('ForecastModel');
-        $suggestions = $this->calculateSuggestions($model);
-
-        // Nhận thông báo lỗi nếu có từ hàm autoCreate
-        $error = isset($_GET['err']) ? $_GET['err'] : null;
-        $success = isset($_GET['msg']) ? $_GET['msg'] : null;
-
-        $this->view('forecast/index', [
-            'suggestions' => $suggestions,
-            'error' => $error,
-            'success' => $success
-        ]);
-    }
-
-    // Nút bấm "Tạo phiếu tự động" sẽ gọi vào hàm này
-    public function autoCreate()
-    {
-        $model = $this->model('ForecastModel');
-        $suggestions = $this->calculateSuggestions($model);
-
-        if (empty($suggestions)) {
-            header("Location: " . BASE_URL . "forecast/index?err=Không có dữ liệu đề xuất để tạo phiếu.");
-            exit;
-        }
-
-        // Lấy ID nhân viên đang đăng nhập, mặc định là 1 nếu không thấy
-        $maNhanVien = Session::get('nhan_vien_id') ?? 1;
-
-        $result = $model->createAutoReceipt($maNhanVien, $suggestions);
-
-        if ($result === true) {
-            // Đã tạo thành công -> Chuyển hướng thẳng sang trang chờ duyệt
-            header("Location: " . BASE_URL . "warehouse/pending?msg=Đã tạo phiếu đề xuất thành công!");
-            exit;
+        if ($maPhieuCode) {
+            $_SESSION['success'] = "Đã tạo phiếu đề xuất nhập kho #{$maPhieuCode} và chuyển sang danh sách chờ duyệt!";
         } else {
-            // Báo lỗi
-            header("Location: " . BASE_URL . "forecast/index?err=" . urlencode($result));
-            exit;
+            $_SESSION['error'] = "Không thể tạo phiếu đề xuất (Danh sách trống hoặc lỗi CSDL).";
         }
+
+        header('Location: ' . BASE_URL . 'forecast');
+        exit;
     }
 }

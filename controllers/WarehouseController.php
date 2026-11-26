@@ -22,7 +22,8 @@ class WarehouseController extends Controller
             $importData = [
                 'maNhanVien' => Session::get('nhan_vien_id'),
                 'maNhaCC'    => $_POST['maNhaCC'] ?? '',
-                'tongTien'   => (float)($_POST['tongTien'] ?? 0)
+                'tongTien'   => (float)($_POST['tongTien'] ?? 0),
+                'ghiChu'     => trim($_POST['ghiChu'] ?? 'Nhập kho từ nhà cung cấp')
             ];
             $items = json_decode($_POST['items'] ?? '[]', true);
 

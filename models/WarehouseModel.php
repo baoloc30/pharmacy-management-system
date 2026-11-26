@@ -56,10 +56,11 @@ class WarehouseModel extends Model
 
                 // Ghi lịch sử nhập
                 $maNV = (int)$importData['maNhanVien'];
-                $sql = "INSERT INTO lichsunhap_xuat (maThuoc, loaiGiaoDich, soLuong, tonKhoTruoc, tonKhoSau, maChungTu, loaiChungTu, maNhanVien) 
-                        VALUES (?, 'Nhap', ?, ?, ?, ?, 'PhieuNhap', ?)";
+                $ghiChu = !empty($importData['ghiChu']) ? $importData['ghiChu'] : 'Nhập kho từ nhà cung cấp';
+                $sql = "INSERT INTO lichsunhap_xuat (maThuoc, loaiGiaoDich, soLuong, tonKhoTruoc, tonKhoSau, maChungTu, loaiChungTu, maNhanVien, ghiChu) 
+                        VALUES (?, 'Nhap', ?, ?, ?, ?, 'PhieuNhap', ?, ?)";
                 $stmt = $this->db->prepare($sql);
-                $stmt->bind_param("iiiiii", $maThuoc, $soLuong, $tonTruoc, $tonSau, $maPhieuNK, $maNV);
+                $stmt->bind_param("iiiiiis", $maThuoc, $soLuong, $tonTruoc, $tonSau, $maPhieuNK, $maNV, $ghiChu);
                 $stmt->execute();
             }
 
@@ -172,25 +173,36 @@ class WarehouseModel extends Model
         return $this->db->query($sql)->fetch_all(MYSQLI_ASSOC);
     }
 
-    // 2. Chuyển phiếu từ Chờ duyệt sang Đã duyệt (Cộng vào kho)
+    // 2. Chuyển phiếu từ Chờ duyệt sang Đã duyệt (Cộng vào kho + Tự động ghi chú AI)
     public function approveImport($maPhieuNK, $maNhanVienDuyet, $maNhaCC)
     {
         $this->db->begin_transaction();
         try {
-            // 1. Cập nhật lại đúng Nhà cung cấp mà Quản lý đã chọn
+            // 1. Lấy thông tin maPhieu và ghiChu của phiếu nhập
+            $stmtInfo = $this->db->prepare("SELECT maPhieu, ghiChu FROM phieunhapkho WHERE maPhieuNK = ?");
+            $stmtInfo->bind_param("i", $maPhieuNK);
+            $stmtInfo->execute();
+            $phieuInfo = $stmtInfo->get_result()->fetch_assoc();
+
+            // Tạo nội dung ghi chú tự động cho lịch sử kho
+            $ghiChuLichSu = !empty($phieuInfo['ghiChu']) 
+                ? $phieuInfo['ghiChu'] . ' (' . $phieuInfo['maPhieu'] . ')' 
+                : 'Duyệt nhập kho từ phiếu ' . ($phieuInfo['maPhieu'] ?? '');
+
+            // 2. Cập nhật lại đúng Nhà cung cấp mà Quản lý đã chọn
             $sqlUpdNCC = "UPDATE phieunhapkho SET maNhaCC = ? WHERE maPhieuNK = ?";
             $stmtNCC = $this->db->prepare($sqlUpdNCC);
             $stmtNCC->bind_param("ii", $maNhaCC, $maPhieuNK);
             $stmtNCC->execute();
 
-            // 2. Lấy chi tiết các thuốc trong phiếu đề xuất (Giữ nguyên code cũ của bạn)
+            // 3. Lấy chi tiết các thuốc trong phiếu đề xuất
             $sqlCT = "SELECT * FROM ct_phieunhapkho WHERE maPhieuNK = ?";
             $stmtCT = $this->db->prepare($sqlCT);
             $stmtCT->bind_param("i", $maPhieuNK);
             $stmtCT->execute();
             $items = $stmtCT->get_result()->fetch_all(MYSQLI_ASSOC);
 
-            // Chạy vòng lặp cộng tồn kho và ghi lịch sử (giống hệt cơ chế gốc của hệ thống)
+            // Chạy vòng lặp cộng tồn kho và ghi lịch sử kèm ghi chú AI
             foreach ($items as $item) {
                 $maThuoc = $item['maThuoc'];
                 $soLuong = $item['soLuong'];
@@ -208,11 +220,11 @@ class WarehouseModel extends Model
                 $stmtUpd->bind_param("di", $tonSau, $maThuoc);
                 $stmtUpd->execute();
 
-                // Sinh ra lịch sử nhập xuất để hiện lên trang History
-                $sqlHist = "INSERT INTO lichsunhap_xuat (maThuoc, loaiGiaoDich, soLuong, tonKhoTruoc, tonKhoSau, maChungTu, loaiChungTu, maNhanVien) 
-                            VALUES (?, 'Nhap', ?, ?, ?, ?, 'PhieuNhap', ?)";
+                // Sinh ra lịch sử nhập xuất kèm cột ghiChu
+                $sqlHist = "INSERT INTO lichsunhap_xuat (maThuoc, loaiGiaoDich, soLuong, tonKhoTruoc, tonKhoSau, maChungTu, loaiChungTu, maNhanVien, ghiChu) 
+                            VALUES (?, 'Nhap', ?, ?, ?, ?, 'PhieuNhap', ?, ?)";
                 $stmtHist = $this->db->prepare($sqlHist);
-                $stmtHist->bind_param("iiiiii", $maThuoc, $soLuong, $tonTruoc, $tonSau, $maPhieuNK, $maNhanVienDuyet);
+                $stmtHist->bind_param("iiiiiis", $maThuoc, $soLuong, $tonTruoc, $tonSau, $maPhieuNK, $maNhanVienDuyet, $ghiChuLichSu);
                 $stmtHist->execute();
             }
 
