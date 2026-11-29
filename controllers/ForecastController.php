@@ -12,11 +12,13 @@ class ForecastController extends Controller {
         $data['leadTime']     = 3;   // Thời gian giao hàng dự kiến (3 ngày)
         $data['safetyStock']  = 5;   // Tồn kho an toàn (5 sản phẩm)
         $data['forecastDays'] = 14;  // Dự báo chu kỳ 14 ngày
+        $forceRefresh         = isset($_GET['refresh']) && $_GET['refresh'] == '1';
 
         $data['suggestions'] = $forecastModel->getInventoryForecastList(
             $data['leadTime'], 
             $data['safetyStock'], 
-            $data['forecastDays']
+            $data['forecastDays'],
+            $forceRefresh
         );
         $data['forecastMeta'] = $forecastModel->getLastForecastMeta();
 

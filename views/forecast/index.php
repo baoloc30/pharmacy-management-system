@@ -42,19 +42,28 @@
                     </div>
                 </div>
             </div>
-
-            <?php if (!empty($suggestions)): ?>
-                <a href="<?= BASE_URL ?>forecast/autoCreate"
-                    style="display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:9px;background:linear-gradient(135deg,#d97706,#f59e0b);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(217,119,6,.4);text-decoration:none;">
-                    <i class="fas fa-file-invoice"></i> Tạo Đề Xuất Nhập Kho
+            
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <a href="<?= BASE_URL ?>forecast/index?refresh=1"
+                    style="display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:9px;background:rgba(255,255,255,.16);color:#fff;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.35);text-decoration:none;">
+                    <i class="fas fa-sync-alt"></i> Làm mới dự báo
                 </a>
-            <?php endif; ?>
+
+                <?php if (!empty($suggestions)): ?>
+                    <a href="<?= BASE_URL ?>forecast/autoCreate"
+                        style="display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:9px;background:linear-gradient(135deg,#d97706,#f59e0b);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(217,119,6,.4);text-decoration:none;">
+                        <i class="fas fa-file-invoice"></i> Tạo Đề Xuất Nhập Kho
+                    </a>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 
     <!-- Khối thẻ trạng thái AI -->
     <?php 
         $isAiOnline = !empty($forecastMeta['serviceOnline']);
+        $fromCache  = !empty($forecastMeta['fromCache']);
+        $cachedAt   = $forecastMeta['cachedAt'] ?? null;
     ?>
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:16px;">
         <div style="background:#fff; padding:16px 20px; border-radius:12px; border:1px solid #e2e8f0; display:flex; align-items:center; gap:14px;">
@@ -66,6 +75,11 @@
                 <div style="font-size:14px; font-weight:800; color:<?= $isAiOnline ? '#15803d' : '#d97706' ?>;">
                     <?= $isAiOnline ? 'AI Engine Online' : 'Chế độ Fallback' ?>
                 </div>
+                <?php if ($cachedAt): ?>
+                    <div style="font-size:11px; color:#64748b; margin-top:2px;">
+                        <?= $fromCache ? 'Cache lúc ' : 'Cập nhật lúc ' ?><?= htmlspecialchars($cachedAt) ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -93,7 +107,7 @@
     <!-- Table -->
     <div style="background:#fff;border-radius:14px;box-shadow:0 2px 14px rgba(0,0,0,.07);overflow:hidden;">
         <div style="padding:14px 20px;background:linear-gradient(135deg,#172554,#1d4ed8);display:flex;align-items:center;justify-content:space-between;">
-            <span style="font-size:14px;font-weight:700;color:#fff;">
+            <span style="font-size:14px;font-weight:500;color:#fff;">
                 <i class="fas fa-list me-2"></i> Danh sách mặt hàng chạm ngưỡng đặt hàng lại (ROP)
             </span>
             <span style="font-size:12px;color:rgba(255,255,255,.8);">Lead Time: 3 ngày · Tồn an toàn: 5 sp</span>
