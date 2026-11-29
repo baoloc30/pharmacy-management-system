@@ -3,18 +3,115 @@ require_once 'core/Model.php';
 class ForecastModel extends Model
 {
     private $aiEndpoint = 'http://127.0.0.1:8000/api/predict-batch';
+    private $cacheTtl   = 21600; // 6 giờ (tính bằng giây)
 
     private $lastForecastMeta = [
         'serviceOnline'      => false,
         'modelLabel'         => 'Chế độ Fallback',
         'totalEvaluated'     => 0,
         'urgentCount'        => 0,
-        'allForecastedItems' => []
+        'allForecastedItems' => [],
+        'fromCache'          => false,
+        'cachedAt'           => null
     ];
 
     public function getLastForecastMeta()
     {
         return $this->lastForecastMeta;
+    }
+
+    private function getCacheDir()
+    {
+        $cacheDir = (defined('ROOT_PATH') ? ROOT_PATH : __DIR__ . '/../') . 'storage/cache';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+        return $cacheDir;
+    }
+
+    private function getCacheFilePath($leadTime, $safetyStock, $forecastDays)
+    {
+        $key = md5("forecast_{$leadTime}_{$safetyStock}_{$forecastDays}");
+        return $this->getCacheDir() . '/ai_forecast_' . $key . '.json';
+    }
+
+    /**
+     * Lấy chữ ký hóa đơn mới nhất để phát hiện khi có hóa đơn mới thanh toán
+     */
+    private function getLatestInvoiceSignature()
+    {
+        $sql = "SELECT COALESCE(MAX(maHoaDon), 0) AS max_id,
+                       COALESCE(MAX(ngayLap), '') AS max_date,
+                       COUNT(*) AS total_paid
+                FROM hoadon
+                WHERE trangThai = 'DaThanhToan'";
+        $res = $this->db->query($sql);
+        $row = $res ? $res->fetch_assoc() : null;
+
+        if (!$row) {
+            return '0||0';
+        }
+
+        return $row['max_id'] . '|' . $row['max_date'] . '|' . $row['total_paid'];
+    }
+
+    /**
+     * Xóa toàn bộ file cache dự báo (có thể gọi chủ động khi tạo/cập nhật hóa đơn)
+     */
+    public function invalidateForecastCache()
+    {
+        $files = glob($this->getCacheDir() . '/ai_forecast_*.json');
+        if (is_array($files)) {
+            foreach ($files as $file) {
+                @unlink($file);
+            }
+        }
+    }
+
+    private function readForecastCache($cacheFile, $currentSignature)
+    {
+        if (!is_file($cacheFile)) {
+            return null;
+        }
+
+        // 1. Kiểm tra hết hạn sau 6 giờ
+        $mtime = @filemtime($cacheFile);
+        if ($mtime === false || (time() - $mtime) > $this->cacheTtl) {
+            return null;
+        }
+
+        $raw = @file_get_contents($cacheFile);
+        if (!$raw) {
+            return null;
+        }
+
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded) || !isset($decoded['suggestions'], $decoded['meta'])) {
+            return null;
+        }
+
+        // 2. Nếu có hóa đơn mới phát sinh thì bỏ qua cache cũ
+        $cachedSignature = $decoded['invoiceSignature'] ?? '';
+        if ($cachedSignature !== $currentSignature) {
+            return null;
+        }
+
+        $decoded['meta']['fromCache'] = true;
+        $decoded['meta']['cachedAt']  = date('H:i d/m/Y', $mtime);
+        return $decoded;
+    }
+
+    private function writeForecastCache($cacheFile, array $suggestions, array $meta, $invoiceSignature)
+    {
+        $payload = json_encode([
+            'invoiceSignature' => $invoiceSignature,
+            'suggestions'      => $suggestions,
+            'meta'             => $meta
+        ], JSON_UNESCAPED_UNICODE);
+
+        if ($payload !== false) {
+            @file_put_contents($cacheFile, $payload, LOCK_EX);
+        }
     }
 
     /**
@@ -166,9 +263,20 @@ class ForecastModel extends Model
     }
 
     /**
-     * Lấy danh sách dự báo nhập kho (Tách riêng trạng thái AI Online & Bảng toàn bộ thuốc đã dự báo)
+     * Lấy danh sách dự báo nhập kho (Tự chạy lại sau 6h hoặc khi có hóa đơn mới)
      */
-    public function getInventoryForecastList($leadTime = 3, $safetyStock = 5, $forecastDays = 14) {
+    public function getInventoryForecastList($leadTime = 3, $safetyStock = 5, $forecastDays = 14, $forceRefresh = false) {
+        $cacheFile        = $this->getCacheFilePath($leadTime, $safetyStock, $forecastDays);
+        $currentSignature = $this->getLatestInvoiceSignature();
+
+        if (!$forceRefresh) {
+            $cached = $this->readForecastCache($cacheFile, $currentSignature);
+            if ($cached !== null) {
+                $this->lastForecastMeta = $cached['meta'];
+                return $cached['suggestions'];
+            }
+        }
+
         $sql = "SELECT maThuoc, tenThuoc, donViTinh, soLuongTon FROM thuoc WHERE trangThai = 'DangBan'";
         $medicines = $this->db->query($sql)->fetch_all(MYSQLI_ASSOC);
 
@@ -218,9 +326,11 @@ class ForecastModel extends Model
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                'Content-Type: application/json'
+            ]);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 45);
 
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -316,8 +426,15 @@ class ForecastModel extends Model
             'modelLabel'         => $isAiServiceOnline ? 'Random Forest Regressor (Active)' : 'Chế độ Fallback',
             'totalEvaluated'     => count($allForecastedItems),
             'urgentCount'        => count($urgentSuggestions),
-            'allForecastedItems' => $allForecastedItems
+            'allForecastedItems' => $allForecastedItems,
+            'fromCache'          => false,
+            'cachedAt'           => date('H:i d/m/Y')
         ];
+
+        // Chỉ ghi cache khi AI Service online để tránh lưu nhầm trạng thái Fallback
+        if ($isAiServiceOnline) {
+            $this->writeForecastCache($cacheFile, $urgentSuggestions, $this->lastForecastMeta, $currentSignature);
+        }
 
         return $urgentSuggestions;
     }
