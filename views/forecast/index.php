@@ -54,8 +54,7 @@
 
     <!-- Khối thẻ trạng thái AI -->
     <?php 
-        $aiCount = 0;
-        foreach ($suggestions as $s) { if (!empty($s['is_ai'])) $aiCount++; }
+        $isAiOnline = !empty($forecastMeta['serviceOnline']);
     ?>
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:16px;">
         <div style="background:#fff; padding:16px 20px; border-radius:12px; border:1px solid #e2e8f0; display:flex; align-items:center; gap:14px;">
@@ -64,8 +63,8 @@
             </div>
             <div>
                 <div style="font-size:11px; color:#64748b; font-weight:700; text-transform:uppercase;">Trạng thái mô hình</div>
-                <div style="font-size:14px; font-weight:800; color:<?= $aiCount > 0 ? '#15803d' : '#d97706' ?>;">
-                    <?= $aiCount > 0 ? 'AI Engine Online' : 'Chế độ Fallback' ?>
+                <div style="font-size:14px; font-weight:800; color:<?= $isAiOnline ? '#15803d' : '#d97706' ?>;">
+                    <?= $isAiOnline ? 'AI Engine Online' : 'Chế độ Fallback' ?>
                 </div>
             </div>
         </div>

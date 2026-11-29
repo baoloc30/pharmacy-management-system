@@ -2,6 +2,21 @@
 require_once 'core/Model.php';
 class ForecastModel extends Model
 {
+    private $aiEndpoint = 'http://127.0.0.1:8000/api/predict-batch';
+
+    private $lastForecastMeta = [
+        'serviceOnline'      => false,
+        'modelLabel'         => 'Chế độ Fallback',
+        'totalEvaluated'     => 0,
+        'urgentCount'        => 0,
+        'allForecastedItems' => []
+    ];
+
+    public function getLastForecastMeta()
+    {
+        return $this->lastForecastMeta;
+    }
+
     /**
      * Lưu danh sách AI đề xuất thành Phiếu nhập kho ở trạng thái 'ChoDuyet'
      */
@@ -101,7 +116,7 @@ class ForecastModel extends Model
 
         // Tạo sẵn khung 30 ngày liên tục
         $dateList = [];
-        for ($i = $days; $i >= 1; $i--) {
+        for ($i = $days - 1; $i >= 0; $i--) {
             $dateList[] = date('Y-m-d', strtotime("-$i days"));
         }
 
@@ -109,7 +124,49 @@ class ForecastModel extends Model
     }
 
     /**
-     * Lấy danh sách dự báo nhập kho (Tối ưu Batch API + Caching)
+     * Tính toán dự phòng Weighted Moving Average khi dịch vụ Python không phản hồi
+     */
+    private function calculateWeightedMovingAverageFallback(array $dailyQuantities, int $forecastDays)
+    {
+        $n = count($dailyQuantities);
+        if ($n === 0 || array_sum($dailyQuantities) <= 0) {
+            return [
+                'recommended_daily_demand' => 0.0,
+                'total_forecast'           => 0,
+                'trend'                    => 'ỔN ĐỊNH',
+                'model_name'               => 'Fallback Heuristic (WMA)',
+                'mae'                      => 0.0
+            ];
+        }
+
+        // Trọng số cao hơn cho 7 ngày gần nhất
+        $recent7 = array_slice($dailyQuantities, -7);
+        $prev    = array_slice($dailyQuantities, 0, max(0, $n - 7));
+
+        $avgRecent = count($recent7) > 0 ? array_sum($recent7) / count($recent7) : 0.0;
+        $avgPrev   = count($prev) > 0 ? array_sum($prev) / count($prev) : $avgRecent;
+
+        $dailyDemand   = round(($avgRecent * 0.7) + ($avgPrev * 0.3), 2);
+        $totalForecast = (int)round($dailyDemand * $forecastDays);
+
+        if ($avgPrev == 0) {
+            $trend = $dailyDemand > 0 ? 'TĂNG MẠNH' : 'ỔN ĐỊNH';
+        } else {
+            $rate  = ($dailyDemand - $avgPrev) / $avgPrev;
+            $trend = $rate >= 0.15 ? 'TĂNG MẠNH' : ($rate <= -0.15 ? 'GIẢM DỐC' : 'ỔN ĐỊNH');
+        }
+
+        return [
+            'recommended_daily_demand' => $dailyDemand,
+            'total_forecast'           => $totalForecast,
+            'trend'                    => $trend,
+            'model_name'               => 'Fallback Heuristic (WMA)',
+            'mae'                      => 0.0
+        ];
+    }
+
+    /**
+     * Lấy danh sách dự báo nhập kho (Tách riêng trạng thái AI Online & Bảng toàn bộ thuốc đã dự báo)
      */
     public function getInventoryForecastList($leadTime = 3, $safetyStock = 5, $forecastDays = 14) {
         $sql = "SELECT maThuoc, tenThuoc, donViTinh, soLuongTon FROM thuoc WHERE trangThai = 'DangBan'";
@@ -123,19 +180,25 @@ class ForecastModel extends Model
 
         // Chuẩn bị Payload gửi 1 lần cho toàn bộ thuốc có phát sinh giao dịch
         $batchItems = [];
+        $seriesByMedId   = [];
+        
         foreach ($medicines as $m) {
             $id = $m['maThuoc'];
             // Chỉ gửi sang Python những thuốc thực sự có lịch sử bán trong 30 ngày qua
             if (!empty($salesByMed[$id])) {
                 $history = [];
+                $quantities = [];
                 foreach ($dateList as $d) {
-                    $history[] = [
+                    $qty          = (float)($salesByMed[$id][$d] ?? 0.0);
+                    $quantities[] = $qty;
+                    $history[]    = [
                         'date'     => $d,
-                        'quantity' => $salesByMed[$id][$d] ?? 0.0
+                        'quantity' => $qty
                     ];
                 }
+                $seriesByMedId[(string)$id] = $quantities;
                 $batchItems[] = [
-                    'medicine_id'   => (int)$id,
+                    'medicine_id'   => $id,
                     'medicine_name' => $m['tenThuoc'],
                     'sales_history' => $history
                 ];
@@ -143,18 +206,21 @@ class ForecastModel extends Model
         }
 
         $aiPredictions = [];
+        $isAiServiceOnline = false;
+
         if (!empty($batchItems)) {
             $payload = [
                 'items'         => $batchItems,
                 'forecast_days' => $forecastDays
             ];
 
-            $ch = curl_init('http://127.0.0.1:8000/api/predict-batch');
+            $ch = curl_init($this->aiEndpoint);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
             curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
 
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -162,68 +228,97 @@ class ForecastModel extends Model
 
             if ($httpCode === 200 && $response) {
                 $decoded = json_decode($response, true);
-                if (!empty($decoded['success'])) {
-                    $aiPredictions = $decoded['predictions'];
+                if (!empty($decoded['success']) && isset($decoded['predictions'])) {
+                    $isAiServiceOnline = true;
+                    $aiPredictions     = $decoded['predictions'];
                 }
             }
         }
 
-        $suggestions = [];
-        $isAiOnline  = !empty($aiPredictions);
+        $urgentSuggestions  = [];
+        $allForecastedItems = [];
 
         foreach ($medicines as $m) {
             $id     = (string)$m['maThuoc'];
             $tonKho = (float)$m['soLuongTon'];
+            $hasHistory = isset($seriesByMedId[$id]);
 
-            if (isset($aiPredictions[$id])) {
+            if ($isAiServiceOnline && isset($aiPredictions[$id])) {
                 $pred          = $aiPredictions[$id];
-                $dailyDemand   = $pred['recommended_daily_demand'];
-                $totalForecast = $pred['total_forecast'];
+                $dailyDemand   = (float)$pred['recommended_daily_demand'];
+                $totalForecast = (int)$pred['total_forecast'];
                 $trend         = $pred['trend'];
                 $modelName     = $pred['model_name'];
-                $mae           = $pred['mae'];
+                $mae           = (float)$pred['mae'];
                 $isAi          = true;
+            } elseif ($hasHistory) {
+                // Có lịch sử bán nhưng AI offline -> Dùng Weighted Moving Average
+                $fb            = $this->calculateWeightedMovingAverageFallback($seriesByMedId[$id], $forecastDays);
+                $dailyDemand   = $fb['recommended_daily_demand'];
+                $totalForecast = $fb['total_forecast'];
+                $trend         = $fb['trend'];
+                $modelName     = $fb['model_name'];
+                $mae           = $fb['mae'];
+                $isAi          = false;
             } else {
-                // Thuốc không có lịch sử bán hoặc AI Offline -> Dùng giá trị 0 / Fallback
-                $dailyDemand   = 0;
+                // Không có lịch sử bán trong 30 ngày qua
+                $dailyDemand   = 0.0;
                 $totalForecast = 0;
                 $trend         = 'ỔN ĐỊNH';
-                $modelName     = $isAiOnline ? 'Random Forest Regressor (Chưa có dữ liệu bán)' : 'Fallback Heuristic';
-                $mae           = 0;
-                $isAi          = $isAiOnline;
+                $modelName     = $isAiServiceOnline
+                    ? 'Random Forest Regressor (Chưa có giao dịch 30 ngày)'
+                    : 'Fallback Heuristic';
+                $mae           = 0.0;
+                $isAi          = $isAiServiceOnline;
             }
 
-            $diemROP = ceil(($dailyDemand * $leadTime) + $safetyStock);
+            $diemROP       = (int)ceil(($dailyDemand * $leadTime) + $safetyStock);
+            $soLuongDeXuat = max(0, (int)ceil(($totalForecast + $safetyStock) - $tonKho));
+            $canNhapGap    = ($tonKho <= $diemROP && $soLuongDeXuat > 0);
 
-            // Lọc các thuốc chạm ngưỡng ROP và có số lượng cần nhập > 0 (hoặc tồn kho < ngưỡng an toàn)
-            if ($tonKho <= $diemROP) {
-                $soLuongDeXuat = ceil(($totalForecast + $safetyStock) - $tonKho);
-                
-                // Bỏ qua nếu số lượng cần nhập <= 0 (tồn kho hiện tại vẫn đủ đáp ứng)
-                if ($soLuongDeXuat <= 0) {
-                    continue;
-                }
+            $rowItem = [
+                'maThuoc'           => $m['maThuoc'],
+                'tenThuoc'          => $m['tenThuoc'],
+                'donViTinh'         => $m['donViTinh'],
+                'tonKhoHienTai'     => $tonKho,
+                'tocDoBan'          => $dailyDemand,
+                'duBaoTongKy'       => $totalForecast,
+                'diemROP'           => $diemROP,
+                'soLuongDeXuatNhap' => $soLuongDeXuat,
+                'canNhapGap'        => $canNhapGap,
+                'trend'             => $trend,
+                'model_name'        => $modelName,
+                'is_ai'             => $isAi,
+                'mae'               => $mae
+            ];
 
-                $suggestions[] = [
-                    'maThuoc'           => $m['maThuoc'],
-                    'tenThuoc'          => $m['tenThuoc'],
-                    'donViTinh'         => $m['donViTinh'],
-                    'tonKhoHienTai'     => $tonKho,
-                    'tocDoBan'          => $dailyDemand,
-                    'diemROP'           => $diemROP,
-                    'soLuongDeXuatNhap' => $soLuongDeXuat,
-                    'trend'             => $trend,
-                    'model_name'        => $modelName,
-                    'is_ai'             => $isAi,
-                    'mae'               => $mae
-                ];
+            // Lưu tất cả thuốc có giao dịch (hoặc đã được AI phân tích) để hiển thị đối chiếu
+            if ($hasHistory) {
+                $allForecastedItems[] = $rowItem;
+            }
+
+            // Chỉ đưa vào danh sách đề xuất nhập kho các mặt hàng chạm ngưỡng ROP
+            if ($canNhapGap) {
+                $urgentSuggestions[] = $rowItem;
             }
         }
 
-        usort($suggestions, function($a, $b) {
+        usort($urgentSuggestions, function ($a, $b) {
             return $b['soLuongDeXuatNhap'] <=> $a['soLuongDeXuatNhap'];
         });
 
-        return $suggestions;
+        usort($allForecastedItems, function ($a, $b) {
+            return $b['tocDoBan'] <=> $a['tocDoBan'];
+        });
+
+        $this->lastForecastMeta = [
+            'serviceOnline'      => $isAiServiceOnline,
+            'modelLabel'         => $isAiServiceOnline ? 'Random Forest Regressor (Active)' : 'Chế độ Fallback',
+            'totalEvaluated'     => count($allForecastedItems),
+            'urgentCount'        => count($urgentSuggestions),
+            'allForecastedItems' => $allForecastedItems
+        ];
+
+        return $urgentSuggestions;
     }
 }
