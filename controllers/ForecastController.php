@@ -18,6 +18,7 @@ class ForecastController extends Controller {
             $data['safetyStock'], 
             $data['forecastDays']
         );
+        $data['forecastMeta'] = $forecastModel->getLastForecastMeta();
 
         $this->view('forecast/index', $data);
     }
